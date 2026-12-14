@@ -177,7 +177,7 @@
   };
 
   // «Медвежья речь»: рычащие слоги в ритме фразы (звучит всегда, даже без синтеза речи)
-  A.growlTalk = function (text, pan, vol, pitch, tail) {
+  A.growlTalk = function (text, pan, vol, pitch, tail, beat) {
     if (!A.ctx) return;
     const syl = Math.max(2, Math.min(9, (text.match(/[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/g) || []).length));
     let t = A.ctx.currentTime + 0.02;
@@ -193,7 +193,7 @@
       f.frequency.setValueAtTime(v1, t); f.frequency.linearRampToValueAtTime(v1 * (0.6 + Math.random()), t + d);
       const g = out(0, pan); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + d);
       o.connect(f); f.connect(g); o.start(t); o.stop(t + d + 0.02);
-      t += d + 0.03;
+      t += beat ? beat * (i === 1 ? 0.5 : 1) : d + 0.03;
     }
   };
 

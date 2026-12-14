@@ -215,7 +215,7 @@
       const dist = Math.hypot(dx, dz);
       this.distToPlayer = dist;
       const toYaw = Math.atan2(dx, dz);
-      let move = 0, wantYaw = this.yaw, cover = 0, charge = 0, swipe = 0, hurt = 0;
+      let move = 0, wantYaw = this.yaw, cover = 0, charge = 0, swipe = 0, hurt = 0, dance = 0;
       const spd = this.speed * (1 + this.enraged * 0.35);
 
       if (!this.dead) {
@@ -303,7 +303,14 @@
           const k = Math.max(0, 1 - this.stateT / 0.4);
           this.pos.addScaledVector(this.dodgeVel, dt * k * 1.6);
           wantYaw = toYaw;
-          if (this.stateT > 0.45) this.setState(this.alert ? 'stalk' : 'wander');
+          if (this.stateT > 0.45) { this.setState('dance'); game.bearSay(this, 'mogu', true); }
+          break;
+        }
+        case 'dance': {
+          // «Я тебя могну»: руки перед грудью качаются из стороны в сторону в такт (бит 0,35 с)
+          wantYaw = toYaw;
+          dance = Math.min(1, this.stateT * 8) * Math.min(1, (1.45 - this.stateT) * 8);
+          if (this.stateT > 1.45) this.setState(this.alert ? 'stalk' : 'wander');
           break;
         }
         case 'hurt': {
@@ -357,7 +364,7 @@
       if (move > 0.5) { this.stepT -= dt * move; if (this.stepT <= 0) { this.stepT = 1.6 * this.scale; game.bearStep(this); } }
       this.root.position.copy(this.pos);
       this.root.rotation.y = this.yaw;
-      this.animate(dt, move / Math.max(1, this.speed), cover, charge, swipe, 0, hurt);
+      this.animate(dt, move / Math.max(1, this.speed), cover, charge, swipe, 0, hurt, dance);
 
       // свечение шаров пульсирует, ярче при зарядке
       const pulse = 0.9 + Math.sin(this.phase * 6) * 0.08 + charge * 0.9;
@@ -368,23 +375,27 @@
       }
     }
 
-    animate(dt, walk, cover, charge, swipe, dead, hurt) {
-      hurt = hurt || 0;
+    animate(dt, walk, cover, charge, swipe, dead, hurt, dance) {
+      hurt = hurt || 0; dance = dance || 0;
+      const BEAT = 0.35, sw = Math.sin(this.stateT * Math.PI / BEAT) * dance, bounce = Math.abs(Math.sin(this.stateT * Math.PI / BEAT)) * dance;
       const t = this.phase * (4 + walk * 5);
       const amp = Math.min(1, walk) * 0.55;
       const bob = Math.abs(Math.sin(t)) * 0.06 * Math.min(1, walk);
-      this.hips.position.y = 1.0 + bob - hurt * 0.25;
+      this.hips.position.y = 1.0 + bob - hurt * 0.25 - bounce * 0.09;
+      this.hips.rotation.y = -sw * 0.12;
       // ноги
       this.legs[0].thigh.rotation.x = Math.sin(t) * amp - hurt * 0.6;
       this.legs[1].thigh.rotation.x = -Math.sin(t) * amp - hurt * 0.6;
-      this.legs[0].knee.rotation.x = Math.max(0, -Math.sin(t)) * amp * 1.2 + hurt * 0.9;
-      this.legs[1].knee.rotation.x = Math.max(0, Math.sin(t)) * amp * 1.2 + hurt * 0.9;
+      this.legs[0].knee.rotation.x = Math.max(0, -Math.sin(t)) * amp * 1.2 + hurt * 0.9 + bounce * 0.35;
+      this.legs[1].knee.rotation.x = Math.max(0, Math.sin(t)) * amp * 1.2 + hurt * 0.9 + bounce * 0.35;
+      if (dance) { this.legs[0].thigh.rotation.x -= bounce * 0.2; this.legs[1].thigh.rotation.x -= bounce * 0.2; }
       this.legs[0].thigh.rotation.z = hurt * 0.15; this.legs[1].thigh.rotation.z = -hurt * 0.15;
       // торс: наклон вперёд при ходьбе, назад при зарядке (таз вперёд)
       this.torso.rotation.x = walk * 0.15 - charge * 0.35 + hurt * 0.7 + swipe * 0.35 + cover * 0.6;
       this.hips.rotation.x = -charge * 0.2;
       this.hips.position.z = charge * 0.1;
-      this.torso.rotation.z = Math.sin(this.phase * 1.3) * 0.03;
+      this.torso.rotation.z = Math.sin(this.phase * 1.3) * 0.03 + sw * 0.08;
+      this.torso.rotation.y = sw * 0.3;
       this.head.rotation.x = -charge * 0.3 - hurt * 0.4;
       this.jaw.position.y = -0.15 - (charge + swipe + hurt) * 0.05;
       // руки
@@ -399,7 +410,15 @@
         if (a.s > 0) { rx += swipe * -2.1; ex += swipe * 0.9; }
         // боль: хватается за пах
         rx += hurt * -0.4; rz += hurt * -a.s * 0.55; ex += hurt * -1.0;
-        a.sh.rotation.set(rx, 0, rz);
+        // танец: предплечья горизонтально перед грудью, обе руки качаются в одну сторону
+        let ry = 0;
+        if (dance) {
+          rx = rx * (1 - dance) + dance * -0.55;
+          rz = rz * (1 - dance) + dance * (a.s * 0.25 + sw * 0.18);
+          ex = ex * (1 - dance) + dance * -1.05;
+          ry = dance * (-a.s * 0.75 + sw * 0.7);
+        }
+        a.sh.rotation.set(rx, ry, rz);
         a.el.rotation.x = ex;
       }
     }

@@ -275,6 +275,7 @@
     'Танцуй, пантера!': 'Танцу\u0301й, панте\u0301ра!',
     'Галда!': 'Галда\u0301!',
     'Коч, братан!': 'Коч, брата\u0301н!',
+    'Я тебя могну!': 'Я тебя\u0301 могну\u0301!',
   };
   const PHRASES = {
     // «Айда» — протяжный крик с ударением на последнее «а», когда бегут на игрока
@@ -283,6 +284,7 @@
     dead: ['Коч, братаааааааааааааааааан...'],
     // звучат сами по себе: много «Танцуй, пантера» и «Галда», «Коч, братан» — редко
     random: ['Танцуй, пантера!', 'Танцуй, пантера!', 'Танцуй, пантера!', 'Танцуй, пантера!', 'Галда!', 'Галда!', 'Галда!', 'Галда!', 'Кабил Джон!', 'Кабил Джон!', 'Коч, братан!'],
+    mogu: ['Я тебя могну!'],
     calm: [], fire: [], swipe: [], hurt: [], laugh: [],
   };
   let sayGlobal = 0;
@@ -303,12 +305,14 @@
     const aida = text === AIDA;
     const shout = dying || aida;
     const ambient = kind === 'random';
+    const mogu = kind === 'mogu';
     b.said.until = now + (dying ? 7000 : aida ? 3000 : 2600);
     if (dying) sayGlobal = now + 5000;
-    A.growlTalk(text, panOf(b.pos), vol * (shout ? 0.75 : 0.45), pitch, dying ? 5 : aida ? 1.2 : 0);
+    if (mogu) b.said.until = now + 1500;
+    A.growlTalk(text, panOf(b.pos), vol * (shout ? 0.75 : 0.45), pitch, dying ? 5 : aida ? 1.2 : 0, mogu ? 0.3 : 0);
     const sp = SPEAK[text] || text;
     // случайные фразы — громко и чётко, чтобы их было слышно издалека
-    A.speak(sp, ambient ? 1 : Math.min(1, vol * 1.4), b.big ? 0.01 : 0.2 + Math.random() * 0.3, force, dying ? 0.4 : aida ? 0.8 : ambient ? 0.9 : 1.05);
+    A.speak(sp, ambient || mogu ? 1 : Math.min(1, vol * 1.4), b.big ? 0.01 : 0.2 + Math.random() * 0.3, force, dying ? 0.4 : aida ? 0.8 : ambient ? 0.9 : 1.05);
   }
   game.bearSay = bearSay;
   // случайные фразы сами по себе, без повода
