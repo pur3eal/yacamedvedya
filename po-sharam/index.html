@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>По шарам! — медвежья охота</title>
+<meta name="description" content="3D-шутер в браузере: туманный лес, снайперская винтовка и медведи, у которых уязвимы только светящиеся шары.">
+<meta name="theme-color" content="#1b2226">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- прицел -->
+<div id="scope" class="hidden">
+  <div class="scope-mask"></div>
+  <div class="scope-ring"></div>
+  <div class="cross-h"></div><div class="cross-v"></div>
+  <div class="mil mil-h"></div><div class="mil mil-v"></div>
+  <div id="compass"><div id="compassStrip"></div><div class="compass-tick"></div></div>
+  <div id="zoomLabel">8x</div>
+  <div id="rangeLabel">— м</div>
+</div>
+
+<div id="crosshair"></div>
+<div id="hitmarker"></div>
+<div id="damage"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topLeft">
+    <div id="waveLabel">Волна 1</div>
+    <div id="goalLabel">Цель: светящиеся шары</div>
+  </div>
+  <div id="topRight">
+    <div id="scoreLabel">0</div>
+    <div id="bearsLabel">Медведи: 1</div>
+  </div>
+  <div id="balls">
+    <div class="ball-ico" id="ballIco0"></div>
+    <div class="ball-ico" id="ballIco1"></div>
+    <div id="ballShot"><div id="ballShotFill"></div><span>Залп шарами</span></div>
+  </div>
+  <div id="ammo"><b id="ammoMag">5</b> / <span id="ammoRes">25</span></div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+</div>
+
+<!-- сенсорное управление -->
+<div id="touch" class="hidden">
+  <div id="stick"><div id="stickKnob"></div></div>
+  <button id="btnFire" class="tbtn big">Огонь</button>
+  <button id="btnScope" class="tbtn">Прицел</button>
+  <button id="btnReload" class="tbtn">Перез.</button>
+  <button id="btnBalls" class="tbtn gold">Шары</button>
+  <button id="btnJump" class="tbtn small">Прыжок</button>
+  <button id="btnPause" class="tbtn small">II</button>
+</div>
+
+<!-- меню -->
+<div id="menu" class="screen">
+  <div class="panel">
+    <div class="logo"><span class="glow"></span><span class="glow"></span></div>
+    <h1>По шарам!</h1>
+    <p class="sub">Туманный лес, заброшенный двор и медведи. Уязвимы только их светящиеся шары. У вас шары тоже есть, и медведи о них знают.</p>
+    <button id="startBtn" class="btn">Играть</button>
+    <div id="best"></div>
+    <div class="controls">
+      <div class="pc">
+        <b>Компьютер</b>
+        <span>WASD: ходить, Shift: бег</span>
+        <span>Мышь: смотреть, ЛКМ: выстрел</span>
+        <span>ПКМ: прицел, колесо: зум</span>
+        <span>R: перезарядка, Q: залп шарами</span>
+        <span>Пробел: прыжок, Esc: пауза</span>
+      </div>
+      <div class="mob">
+        <b>Телефон</b>
+        <span>Левый джойстик: ходить</span>
+        <span>Свайп справа: смотреть</span>
+        <span>Кнопки: огонь, прицел, шары</span>
+        <span>Лучше играть горизонтально</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>Пауза</h2>
+    <button id="resumeBtn" class="btn">Продолжить</button>
+    <button id="restartBtn" class="btn ghost">Заново</button>
+    <label class="opt">Чувствительность <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+    <label class="opt">Громкость <input id="vol" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+  </div>
+</div>
+
+<div id="over" class="screen hidden">
+  <div class="panel">
+    <div class="logo dead"><span class="glow"></span><span class="glow"></span></div>
+    <h2>Вы остались без шаров</h2>
+    <p id="overStats"></p>
+    <button id="againBtn" class="btn">Ещё раз</button>
+  </div>
+</div>
+
+<div id="loading">Загрузка…</div>
+
+<script src="lib/three.min.js"></script>
+<script src="src/textures.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/world.js"></script>
+<script src="src/bear.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

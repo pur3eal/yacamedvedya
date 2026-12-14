@@ -1,0 +1,100 @@
+@import url('https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;600&display=swap');
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b2226;color:#fff;font:15px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+
+/* ---------- прицел ---------- */
+#scope{position:fixed;inset:0;pointer-events:none}
+.scope-mask{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,transparent 0,transparent calc(min(44vw,44vh) - 2px),#000 calc(min(44vw,44vh) + 1px))}
+.scope-ring{position:absolute;left:50%;top:50%;width:calc(min(88vw,88vh));height:calc(min(88vw,88vh));transform:translate(-50%,-50%);border-radius:50%;box-shadow:inset 0 0 60px 30px rgba(0,0,0,.75),inset 0 0 0 3px #000}
+.cross-h,.cross-v{position:absolute;background:#000;left:50%;top:50%}
+.cross-h{width:min(88vw,88vh);height:1.5px;transform:translate(-50%,-50%)}
+.cross-v{height:min(88vw,88vh);width:1.5px;transform:translate(-50%,-50%)}
+.mil{position:absolute;left:50%;top:50%}
+.mil-h{width:min(60vw,60vh);height:8px;transform:translate(-50%,-50%);background:repeating-linear-gradient(90deg,#000 0 1.5px,transparent 1.5px calc(min(60vw,60vh)/12))}
+.mil-v{height:min(30vw,30vh);width:8px;transform:translate(-50%,0);background:repeating-linear-gradient(180deg,#000 0 1.5px,transparent 1.5px calc(min(30vw,30vh)/6))}
+#compass{position:absolute;left:50%;top:calc(50% - min(44vw,44vh) + 12px);width:min(46vw,46vh);height:26px;transform:translateX(-50%);overflow:hidden;font:600 12px Rubik;color:#e8e8e8;text-shadow:0 1px 2px #000;-webkit-mask:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);mask:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent)}
+#compassStrip{position:absolute;top:0;left:0;height:100%;white-space:nowrap}
+#compassStrip span{position:absolute;top:0;transform:translateX(-50%)}
+#compassStrip i{position:absolute;top:16px;width:1px;height:6px;background:#ddd}
+.compass-tick{position:absolute;left:50%;bottom:0;width:0;height:0;border:5px solid transparent;border-bottom-color:#ffcc33;transform:translateX(-50%)}
+#zoomLabel,#rangeLabel{position:absolute;left:50%;transform:translateX(-50%);font:600 13px Rubik;color:#ddd;text-shadow:0 1px 2px #000}
+#zoomLabel{top:calc(50% + min(44vw,44vh) - 30px)}
+#rangeLabel{top:calc(50% + min(44vw,44vh) - 52px);color:#ffcf4a}
+
+#crosshair{position:fixed;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);pointer-events:none;opacity:.85}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#crosshair:before{left:10px;top:3px;width:2px;height:16px;clip-path:polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%)}
+#crosshair:after{top:10px;left:3px;height:2px;width:16px;clip-path:polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%)}
+#hitmarker{position:fixed;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%) rotate(45deg);pointer-events:none;opacity:0;transition:opacity .25s}
+#hitmarker:before,#hitmarker:after{content:"";position:absolute;background:#ffd23f;box-shadow:0 0 6px #ffb300}
+#hitmarker:before{left:16px;top:0;width:3px;height:34px;clip-path:polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%)}
+#hitmarker:after{top:16px;left:0;height:3px;width:34px;clip-path:polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%)}
+#hitmarker.show{opacity:1;transition:none}
+#damage{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 40%,rgba(200,20,20,.6));opacity:0;transition:opacity .6s}
+#damage.show{opacity:1;transition:none}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#topLeft{position:absolute;left:calc(14px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top))}
+#waveLabel{font:15px 'Russo One',sans-serif;color:#ffcf4a;text-shadow:0 1px 3px #000}
+#goalLabel{font-weight:600;font-size:14px;text-shadow:0 1px 3px #000}
+#topRight{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));text-align:right;text-shadow:0 1px 3px #000}
+#scoreLabel{font:22px 'Russo One',sans-serif}
+#bearsLabel{font-size:13px;opacity:.85}
+#balls{position:absolute;left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px}
+.ball-ico{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8c4,#ffd21f 40%,#d98a00);box-shadow:0 0 14px 3px rgba(255,200,30,.7);transition:all .3s}
+.ball-ico.lost{background:radial-gradient(circle at 35% 30%,#666,#333);box-shadow:none;transform:scale(.8);opacity:.5}
+#ballShot{position:relative;margin-left:10px;width:110px;height:22px;border-radius:11px;background:rgba(0,0,0,.45);overflow:hidden;border:1px solid rgba(255,210,60,.5)}
+#ballShotFill{position:absolute;inset:0;width:100%;background:linear-gradient(90deg,#b77a00,#ffd23f)}
+#ballShot span{position:absolute;inset:0;text-align:center;font-size:11px;font-weight:600;line-height:20px;color:#fff;text-shadow:0 1px 2px #000}
+#ammo{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));font:20px 'Russo One',sans-serif;text-shadow:0 1px 3px #000}
+#ammo b{font-size:30px;font-weight:400}
+#hint{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(0,0,0,.6);padding:4px 12px;border-radius:3px;font-size:13px;white-space:nowrap;opacity:0;transition:opacity .4s}
+#hint.show{opacity:1}
+#toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);font:clamp(16px,4vw,22px) 'Russo One',sans-serif;color:#ffd23f;text-shadow:0 2px 6px #000,0 0 18px rgba(255,180,0,.6);opacity:0;white-space:nowrap;transition:opacity .5s,transform .5s}
+#toast.show{opacity:1;transform:translateX(-50%) scale(1.06);transition:none}
+#toast.red{color:#ff5a4a;text-shadow:0 2px 6px #000,0 0 18px rgba(255,40,0,.6)}
+body.scoped #hint{bottom:calc(50% - min(44vw,44vh) + 70px)}
+
+/* ---------- сенсорные кнопки ---------- */
+#touch{position:fixed;inset:0;pointer-events:none}
+#stick{position:absolute;left:calc(26px + env(safe-area-inset-left));bottom:calc(60px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);pointer-events:auto}
+#stickKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:rgba(255,255,255,.35)}
+.tbtn{position:absolute;pointer-events:auto;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;font:600 13px Rubik,system-ui,sans-serif;border-radius:50%;width:64px;height:64px;padding:0}
+.tbtn:active,.tbtn.on{background:rgba(255,255,255,.3)}
+.tbtn.big{width:90px;height:90px;right:calc(24px + env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));border-color:#ff6b4a;font-size:15px}
+#btnScope{right:calc(130px + env(safe-area-inset-right));bottom:calc(50px + env(safe-area-inset-bottom))}
+#btnReload{right:calc(36px + env(safe-area-inset-right));bottom:calc(176px + env(safe-area-inset-bottom))}
+#btnBalls{right:calc(124px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom))}
+.tbtn.gold{border-color:#ffd23f;color:#ffd23f}
+.tbtn.small{width:48px;height:48px;font-size:11px}
+#btnJump{right:calc(214px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
+#btnPause{left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top))}
+body.touch #balls{bottom:calc(200px + env(safe-area-inset-bottom))}
+body.touch #ammo{bottom:auto;top:calc(62px + env(safe-area-inset-top))}
+body.touch #ammo b{font-size:24px}
+
+/* ---------- экраны ---------- */
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(30,40,45,.55),rgba(10,14,16,.92));padding:20px;overflow:auto}
+.panel{max-width:560px;width:100%;text-align:center}
+h1{font:clamp(40px,9vw,72px)/1 'Russo One',sans-serif;margin:8px 0 10px;color:#ffd23f;text-shadow:0 4px 0 #6b3d00,0 0 40px rgba(255,190,0,.45)}
+h2{font:32px/1.1 'Russo One',sans-serif;margin:8px 0 12px;color:#ffd23f}
+.sub{max-width:440px;margin:0 auto 22px;color:#d5dde0;font-size:16px}
+.logo{display:flex;gap:6px;justify-content:center}
+.logo .glow{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffbe0,#ffd21f 40%,#d98a00);box-shadow:0 0 30px 8px rgba(255,200,30,.55);animation:pulse 1.8s ease-in-out infinite}
+.logo .glow+.glow{animation-delay:.25s}
+.logo.dead .glow{background:radial-gradient(circle at 35% 30%,#777,#333);box-shadow:none;animation:none}
+@keyframes pulse{50%{transform:scale(1.08);box-shadow:0 0 44px 12px rgba(255,200,30,.7)}}
+.btn{display:block;margin:10px auto;min-width:220px;padding:14px 28px;font:20px 'Russo One',sans-serif;color:#1b1300;background:#ffd23f;border:0;border-radius:8px;box-shadow:0 5px 0 #a16a00;cursor:pointer}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #a16a00}
+.btn.ghost{background:transparent;color:#ffd23f;box-shadow:inset 0 0 0 2px #ffd23f}
+#best{color:#9fb0b5;font-size:14px;min-height:20px}
+.controls{display:flex;gap:28px;justify-content:center;margin-top:18px;flex-wrap:wrap;text-align:left;color:#c7d0d3;font-size:13px}
+.controls div{display:flex;flex-direction:column;gap:2px}
+.controls b{color:#fff;margin-bottom:2px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:300px;margin:14px auto 0;color:#c7d0d3}
+.opt input{width:150px;accent-color:#ffd23f}
+#overStats{font-size:17px;color:#d5dde0}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1b2226;font:20px 'Russo One',sans-serif;color:#ffd23f}
