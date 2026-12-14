@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>По шарам! — медвежья охота</title>
+<meta name="claude:search" content="Браузерный 3D-шутер от первого лица: игрок стоит на каменной крепости в туманном лесу и отстреливается из снайперской винтовки от медведей, которые идут на штурм по лестнице. Уязвимы только светящиеся шары медведей, а медведи стреляют своими шарами в ответ и разговаривают. Есть прицел с компасом, волны, метки врагов и управление для телефона.">
 <meta name="description" content="3D-шутер в браузере: туманный лес, снайперская винтовка и медведи, у которых уязвимы только светящиеся шары.">
 <meta name="theme-color" content="#1b2226">
 <link rel="stylesheet" href="style.css">
@@ -22,6 +23,7 @@
   <div id="rangeLabel">— м</div>
 </div>
 
+<div id="markers"></div>
 <div id="crosshair"></div>
 <div id="hitmarker"></div>
 <div id="damage"></div>
@@ -62,7 +64,7 @@
   <div class="panel">
     <div class="logo"><span class="glow"></span><span class="glow"></span></div>
     <h1>По шарам!</h1>
-    <p class="sub">Туманный лес, заброшенный двор и медведи. Уязвимы только их светящиеся шары. У вас шары тоже есть, и медведи о них знают.</p>
+    <p class="sub">Вы на крепости, внизу туманный лес и заброшенный двор. Медведи идут на штурм. Уязвимы только их светящиеся шары. У вас шары тоже есть, и медведи о них знают.</p>
     <button id="startBtn" class="btn">Играть</button>
     <div id="best"></div>
     <div class="controls">
@@ -92,6 +94,7 @@
     <button id="restartBtn" class="btn ghost">Заново</button>
     <label class="opt">Чувствительность <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
     <label class="opt">Громкость <input id="vol" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+    <label class="opt">Голоса медведей (озвучка) <input id="tts" type="checkbox" checked></label>
   </div>
 </div>
 

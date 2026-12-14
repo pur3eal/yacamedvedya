@@ -16,7 +16,7 @@
     const hi = quality === 'high';
 
     scene.background = new THREE.Color(0x7f8b91);
-    scene.fog = new THREE.FogExp2(0x7f8b91, 0.016);
+    scene.fog = new THREE.FogExp2(0x7f8b91, 0.011);
 
     const hemi = new THREE.HemisphereLight(0xb4c0c6, 0x3b4430, 0.75);
     scene.add(hemi);
@@ -103,12 +103,42 @@
     }
     W.box = box;
 
-    // ---------- стартовая площадка игрока (бетонный уступ) ----------
-    box(14, 1.6, 8, M.concrete, 0, 0.8, 50, { uv: 3 });
-    box(4, 1.2, 1, M.concrete, 0, 0.6, 54.5, { uv: 2 });
-    box(4, 0.8, 1, M.concrete, 0, 0.4, 55.5, { uv: 2 });
-    box(4, 0.4, 1, M.concrete, 0, 0.2, 56.5, { uv: 2 });
-    // перила
+    // ---------- крепость игрока: компактная башня, видно всё вокруг ----------
+    const F = (W.fort = { x: 0, z: 48, half: 6, top: 8, stairX0: -1.2, stairX1: 1.2, stairZTop: 54, stairZBottom: 72 });
+    const stone = new THREE.MeshLambertMaterial({ map: T.concrete, color: 0xb9b2a6 });
+    M.stone = stone;
+    box(12, 8, 12, stone, F.x, 4, F.z, { uv: 3 });
+    box(11.4, 0.06, 11.4, M.planks, F.x, 8.03, F.z, { uv: 4, collide: false });
+    // парапет: низкая стенка (ниже пояса) + зубцы; в проёмах пах открыт, за зубцом — укрытие
+    const ph = 0.45, mh = 1.05;
+    for (const e of [{ ax: 'x', f: F.z - 5.75 }, { ax: 'x', f: F.z + 5.75 }, { ax: 'z', f: F.x - 5.75 }, { ax: 'z', f: F.x + 5.75 }]) {
+      for (let t = -6; t < 5.9; t += 2.4) {
+        const c = t + 1.2;
+        if (e.ax === 'x' && e.f > F.z && Math.abs(c) < 0.5) continue; // проход к лестнице
+        const along = e.ax === 'x';
+        const px = along ? F.x + c : e.f, pz = along ? e.f : F.z + c;
+        box(along ? 2.4 : 0.5, ph, along ? 0.5 : 2.4, stone, px, 8 + ph / 2, pz, { uv: 1 });
+        box(along ? 1.2 : 0.5, mh - ph, along ? 0.5 : 1.2, stone, px - (along ? 0.6 : 0), 8 + ph + (mh - ph) / 2, pz - (along ? 0 : 0.6), { uv: 1 });
+      }
+    }
+    // угловые башенки
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      box(2.2, 10, 2.2, stone, F.x + sx * 6.6, 5, F.z + sz * 6.6, { uv: 3 });
+      for (const k of [-1, 1]) box(0.6, 0.6, 0.6, stone, F.x + sx * 6.6 + k * 0.8, 10.3, F.z + sz * 6.6 + k * 0.8, { collide: false });
+    }
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5, 8), M.metal); pole.position.set(F.x - 6.6, 12.5, F.z - 6.6); scene.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), new THREE.MeshLambertMaterial({ color: 0xffc21f, side: THREE.DoubleSide, emissive: 0x332200 }));
+    flag.position.set(F.x - 5.6, 14.3, F.z - 6.6); scene.add(flag); W.flag = flag;
+    // лестница — единственный путь наверх, 20 ступеней на юг
+    for (let i = 0; i < 20; i++) {
+      const top = 0.4 * (i + 1), z1 = F.stairZBottom - 0.9 * i;
+      box(F.stairX1 - F.stairX0, top, z1 - F.stairZTop, stone, F.x, top / 2, (z1 + F.stairZTop) / 2, { uv: 1 });
+    }
+    W.torches = [];
+    for (const sx of [-1, 1]) {
+      const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xff8a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      t.scale.setScalar(1.5); t.position.set(F.x + sx * 1.8, 9.9, F.z + 5.75); scene.add(t); W.torches.push(t);
+    }
 
     // ---------- эстакада ----------
     const deckZ = -18, deckY = 7.5;
@@ -245,6 +275,7 @@
       const a = R() * Math.PI * 2, d = 50 + R() * 80;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (x > yard.x0 - 4 && x < yard.x1 + 4 && z > yard.z0 - 4 && z < yard.z1 + 4) continue;
+      if (x > -16 && x < 16 && z > 30 && z < 84) continue;
       box(2 + R() * 2, 1 + R() * 0.8, 1, M.concrete, x, 0.6, z, { uv: 1 });
     }
 
@@ -256,8 +287,8 @@
     for (let i = 0; i < N * 3 && pines.length + leafy.length < N; i++) {
       const x = (R() * 2 - 1) * W.size, z = (R() * 2 - 1) * W.size;
       if (inYard(x, z, 2) && R() < 0.85) continue;
-      if (Math.hypot(x, z - 52) < 14) continue; // вид с площадки
-      if (x > -50 && x < 50 && z > 38 && z < 70 && R() < 0.6) continue;
+      if (x > -30 && x < 30 && z > 26 && z < 92) continue; // поляна вокруг крепости
+      if (x > -50 && x < 50 && z > 20 && z < 100 && R() < 0.6) continue;
       if (nearBox(x, z)) continue;
       const s = 0.7 + R() * 0.8;
       (R() < 0.55 ? pines : leafy).push({ x, z, s, ry: R() * 6.28, c: R() });
@@ -330,10 +361,12 @@
     W.solids.push(bushes);
 
     // точки появления медведей — по краям в тумане
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const d = 85 + (i % 3) * 15;
-      W.spawnPoints.push(new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d - 10));
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const d = 75 + (i % 3) * 12;
+      const p = new THREE.Vector3(Math.cos(a) * d, 0, 48 + Math.sin(a) * d);
+      p.x = Math.max(-140, Math.min(140, p.x)); p.z = Math.max(-140, Math.min(140, p.z));
+      W.spawnPoints.push(p);
     }
     W.yard = yard;
   };

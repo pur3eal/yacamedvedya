@@ -176,6 +176,66 @@
     });
   };
 
+  // «Медвежья речь»: рычащие слоги в ритме фразы (звучит всегда, даже без синтеза речи)
+  A.growlTalk = function (text, pan, vol, pitch) {
+    if (!A.ctx) return;
+    const syl = Math.max(2, Math.min(9, (text.match(/[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/g) || []).length));
+    let t = A.ctx.currentTime + 0.02;
+    const base = 70 * (pitch || 1);
+    for (let i = 0; i < syl; i++) {
+      const d = 0.11 + Math.random() * 0.08;
+      const o = A.ctx.createOscillator(); o.type = 'sawtooth';
+      const f0 = base * (0.9 + Math.random() * 0.5) * (i === syl - 1 ? 1.25 : 1);
+      o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (0.8 + Math.random() * 0.4), t + d);
+      const f = A.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2.5;
+      const v1 = 300 + Math.random() * 500;
+      f.frequency.setValueAtTime(v1, t); f.frequency.linearRampToValueAtTime(v1 * (0.6 + Math.random()), t + d);
+      const g = out(0, pan); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(f); f.connect(g); o.start(t); o.stop(t + d + 0.02);
+      t += d + 0.03;
+    }
+  };
+
+  // Озвучка фраз синтезатором речи браузера (низким голосом), если он есть
+  A.tts = true;
+  let ruVoice = null, speakingUntil = 0;
+  function pickVoice() {
+    if (!window.speechSynthesis) return;
+    const vs = speechSynthesis.getVoices();
+    ruVoice = vs.find((v) => /ru/i.test(v.lang) && /male|муж|yuri|pavel|dmitr|maxim/i.test(v.name)) || vs.find((v) => /ru/i.test(v.lang)) || null;
+  }
+  if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  A.unlockSpeech = function () {
+    if (!window.speechSynthesis) return;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+  };
+  A.speak = function (text, vol, pitch, force) {
+    if (!A.tts || !window.speechSynthesis || !ruVoice) return false;
+    const now = performance.now();
+    if (!force && now < speakingUntil) return false;
+    try {
+      if (force) speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = ruVoice; u.lang = ruVoice.lang;
+      u.pitch = pitch; u.rate = 0.95; u.volume = Math.max(0.05, Math.min(1, vol)) * A.volume;
+      speechSynthesis.speak(u);
+      speakingUntil = now + 600 + text.length * 70;
+      return true;
+    } catch (e) { return false; }
+  };
+  A.hasVoice = function () { return !!ruVoice; };
+
+  A.grunt = function (pan, vol, pitch) {
+    if (!A.ctx) return;
+    const t = A.ctx.currentTime, d = 0.35;
+    const o = A.ctx.createOscillator(); o.type = 'sawtooth';
+    const b = 60 * (pitch || 1);
+    o.frequency.setValueAtTime(b * 1.2, t); o.frequency.exponentialRampToValueAtTime(b * 0.7, t + d);
+    const f = A.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
+    const g = out(0, pan); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(f); f.connect(g); o.start(t); o.stop(t + d);
+  };
+
   A.step = function () {
     if (!A.ctx) return;
     const t = A.ctx.currentTime;

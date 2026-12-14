@@ -145,7 +145,7 @@
 
   // ---------- состояние ----------
   const player = {
-    pos: new V3(0, 1.6, 50), vel: new V3(), yaw: 0, pitch: -0.05, onGround: true,
+    pos: new V3(0, 8, 47), vel: new V3(), yaw: 0, pitch: -0.05, onGround: true,
     balls: [true, true], mag: MAG, reserve: 25,
     boltT: 0, reloadT: 0, scoped: false, scopeK: 0, zoomI: 1, ballShotCd: 0, invuln: 0, stepT: 0,
   };
@@ -168,7 +168,8 @@
     $('ammoMag').textContent = player.mag; $('ammoRes').textContent = player.reserve;
     $('scoreLabel').textContent = game.score;
     const alive = game.bears.filter((b) => !b.dead).length;
-    $('bearsLabel').textContent = 'Медведи: ' + alive;
+    const q = game.queue ? game.queue.length : 0;
+    $('bearsLabel').textContent = 'Медведи: ' + alive + (q ? ' (+' + q + ' идут)' : '');
     $('waveLabel').textContent = 'Волна ' + game.wave;
     for (let i = 0; i < 2; i++) $('ballIco' + i).classList.toggle('lost', !player.balls[i]);
     $('ballShotFill').style.width = (100 * (1 - player.ballShotCd / BALL_SHOT_CD)) + '%';
@@ -197,42 +198,110 @@
   })();
 
   // ---------- волны ----------
+  function makeBearOpts(n, big) {
+    return {
+      alert: true,
+      scale: big ? 1.7 : 1 + Math.random() * 0.3,
+      speed: Math.min(6, (big ? 3 : 3.4) + n * 0.25),
+      dodge: Math.min(0.45, (big ? 0.3 : 0.1) + n * 0.04),
+      fireInterval: Math.max(1.8, 4.2 - n * 0.3),
+      coverTime: Math.min(2, 0.5 + n * 0.15),
+    };
+  }
+  function spawnBear(opts, pos) {
+    if (!pos) {
+      const pts = G.world.spawnPoints.filter((p) => p.distanceTo(player.pos) > 55);
+      pos = pts[(Math.random() * pts.length) | 0].clone();
+      pos.x += (Math.random() - 0.5) * 10; pos.z += (Math.random() - 0.5) * 10;
+    }
+    opts.alert = !!game.provoked;
+    const b = new G.Bear(scene, T, pos, opts);
+    b.big = opts.big;
+    b.fireCd = 2 + Math.random() * 3;
+    game.bears.push(b);
+    if (game.provoked) { bearSay(b, 'notice'); A.roar(panOf(b.pos), volOf(b.pos, 0.5), b.big ? 0.7 : 1); }
+    return b;
+  }
   function startWave() {
     game.wave++;
     game.clearPending = 0;
     const n = game.wave;
-    const count = Math.min(9, 1 + Math.floor(n * 0.75));
+    const count = Math.min(16, 3 + (n - 1) * 2);
     const boss = n % 5 === 0;
-    for (let i = 0; i < count; i++) {
-      let pos;
-      if (n === 1) pos = new V3(5, 0, 7); // первый медведь стоит во дворе, как в видео
-      else {
-        const pts = G.world.spawnPoints.filter((p) => p.distanceTo(player.pos) > 60);
-        pos = pts[(Math.random() * pts.length) | 0].clone();
-        pos.x += (Math.random() - 0.5) * 8; pos.z += (Math.random() - 0.5) * 8;
-      }
-      const big = boss && i === 0;
-      const b = new G.Bear(scene, T, pos, {
-        scale: big ? 1.7 : 1 + Math.random() * 0.3,
-        speed: Math.min(5.5, (big ? 2.4 : 2.6) + n * 0.25),
-        dodge: Math.min(0.55, (big ? 0.35 : 0.12) + n * 0.05),
-        fireInterval: Math.max(2.2, 5.5 - n * 0.35),
-        range: 20 + Math.random() * 15,
-        coverTime: Math.min(2.5, 0.6 + n * 0.2),
-      });
-      b.big = big;
-      if (n === 1) { b.yaw = Math.PI * 0.1; b.fireCd = 8; }
-      game.bears.push(b);
+    game.queue = [];
+    for (let i = 0; i < count; i++) { const o = makeBearOpts(n, boss && i === 0); o.big = boss && i === 0; game.queue.push(o); }
+    game.spawnT = 0;
+    if (n === 1) {
+      // первые медведи уже во дворе перед крепостью — их сразу видно
+      spawnBear(game.queue.shift(), new V3(-8, 0, 8));
+      spawnBear(game.queue.shift(), new V3(10, 0, -4));
+      game.spawnT = 6;
     }
     if (boss) toast('Волна ' + n + ': Батя-медведь!', true);
-    else toast('Волна ' + n);
+    else toast(n === 1 ? 'Волна 1' : 'Волна ' + n + ': медведи идут!');
     if (n === 1) {
       setTimeout(() => game.state === 'play' && hint('Уязвимы только светящиеся шары', 4), 600);
       setTimeout(() => game.state === 'play' && hint(isTouch ? 'Кнопка «Прицел» — снайперский прицел' : 'ПКМ — прицел, колесо — кратность', 4), 5200);
+      setTimeout(() => game.state === 'play' && hint('Медведи пока спокойны. Выстрелите — и начнётся штурм', 4), 9800);
     }
-    if (n === 2) hint('Медведи стреляют шарами по вашим шарам. Уворачивайтесь!', 4);
+    if (n === 2) hint('Красный круг — туда летит шар медведя. Отойдите!', 4);
     updateHUD();
   }
+  function provoke() {
+    if (game.provoked) return;
+    game.provoked = true;
+    game.spawnT = Math.max(game.spawnT, 3);
+    let first = null;
+    for (const b of game.bears) if (!b.dead) { b.alert = true; b.fireCd = 1.5 + Math.random() * 2; if (!first || b.distToPlayer < first.distToPlayer) first = b; }
+    if (first) { bearSay(first, 'angry', true); A.roar(panOf(first.pos), volOf(first.pos, 0.7), 1); }
+    toast('Медведи в ярости!', true);
+  }
+  function updateSpawns(dt) {
+    if (!game.queue || !game.queue.length || !game.provoked) return;
+    game.spawnT -= dt;
+    const alive = game.bears.filter((b) => !b.dead).length;
+    const maxAlive = Math.min(8, 3 + Math.floor(game.wave / 2));
+    if (game.spawnT <= 0 && alive < maxAlive) {
+      spawnBear(game.queue.shift());
+      game.spawnT = Math.max(1.5, 4 - game.wave * 0.25);
+    }
+  }
+
+  // ---------- голоса медведей ----------
+  const PHRASES = {
+    calm: ['Тихо тут...', 'Где-то тут был мёд...', 'Хм, крепость какая-то...', 'Погуляю пока...', 'Эх, хорошо в лесу...'],
+    angry: ['Он стреляет! В атаку!', 'Кто стрелял?! Взять его!', 'Ах так?! Медведи, на штурм!'],
+    notice: ['Вон он, на крепости!', 'Чую шары!', 'Отдай шары!', 'Попался!', 'Медведи, сюда!'],
+    taunt: ['Отдай шары!', 'Где твои шары?', 'Я иду за тобой!', 'Шары на базу!', 'Медведи, в атаку!', 'Спускайся, трус!', 'Я тебя чую!', 'Сейчас как дам!', 'Наши шары крепче!', 'Окружай его!'],
+    climb: ['Лезу наверх!', 'Он там, по лестнице!', 'Сейчас поднимусь!'],
+    fire: ['Получай!', 'Лови шар!', 'Огонь шарами!', 'На!'],
+    swipe: ['На, лапой!', 'Попался!', 'Ага!'],
+    hurt: ['Ай, мои шары!', 'Ой-ой-ой!', 'За что?!', 'Больно же!', 'Ты что творишь?!'],
+    dead: ['Мои шары-ы...', 'Я ещё вернусь...', 'Мама...', 'Нечестно...'],
+    laugh: ['Ха-ха! Попал!', 'Минус шар!', 'Ха! Без шара!'],
+  };
+  let sayGlobal = 0;
+  function bearSay(b, kind, force) {
+    if (!b || game.state === 'menu') return;
+    const now = performance.now();
+    if (!force && now < sayGlobal) return;
+    const list = PHRASES[kind]; if (!list) return;
+    const text = list[(Math.random() * list.length) | 0];
+    const d = b.pos.distanceTo(player.pos);
+    if (d > 110) return;
+    sayGlobal = now + 1400 + Math.random() * 800;
+    b.said = { text, until: now + 2600 };
+    const vol = Math.max(0.12, Math.min(1, 22 / (d + 6)));
+    const pitch = b.big ? 0.55 : 0.85 + Math.random() * 0.3;
+    A.growlTalk(text, panOf(b.pos), vol * 0.45, pitch);
+    A.speak(text, vol, b.big ? 0.01 : 0.15 + Math.random() * 0.25, force);
+  }
+  game.bearSay = bearSay;
+  game.bearStep = function (b) {
+    const d = b.pos.distanceTo(player.pos);
+    if (d < 35) A.thud(panOf(b.pos), Math.min(0.35, 4 / (d + 4)) * (b.big ? 1.5 : 1));
+    if (d < 45 && Math.random() < 0.12) A.grunt(panOf(b.pos), Math.min(0.4, 6 / (d + 6)), b.big ? 0.7 : 1);
+  };
 
   function waveCleared() {
     game.waveBreak = 4;
@@ -261,22 +330,42 @@
   // ---------- стрельба медведя ----------
   const orbGeo = new THREE.SphereGeometry(0.14, 12, 10);
   const orbMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+  const ringGeo = new THREE.RingGeometry(0.9, 1.25, 28); ringGeo.rotateX(-Math.PI / 2);
   game.bearFire = function (b) {
     const from = b.ballWorld(new V3());
     const crotch = new V3(player.pos.x, player.pos.y + 0.88, player.pos.z);
-    const speed = 24 + game.wave * 1.2;
-    const t = from.distanceTo(crotch) / speed;
-    const aim = crotch.clone().addScaledVector(player.vel, t * 0.6);
-    aim.x += (Math.random() - 0.5) * 1.2; aim.z += (Math.random() - 0.5) * 1.2;
+    const up = player.pos.y - b.pos.y > 3;
     const shots = b.ballCount;
+    if (Math.random() < 0.35) bearSay(b, 'fire');
     for (let i = 0; i < shots; i++) {
-      const dir = aim.clone().sub(from).normalize();
-      if (i) { dir.x += (Math.random() - 0.5) * 0.05; dir.z += (Math.random() - 0.5) * 0.05; dir.normalize(); }
+      let vel, g, ring = null;
+      if (up) {
+        // навесом, как миномёт: через стены крепости
+        g = 9;
+        const hd = Math.hypot(crotch.x - from.x, crotch.z - from.z);
+        const flight = Math.min(3.4, 1.4 + hd / 25);
+        const tgt = crotch.clone().addScaledVector(player.vel, flight * 0.5);
+        tgt.x += (Math.random() - 0.5) * 3 + (i ? 1.5 : 0); tgt.z += (Math.random() - 0.5) * 3;
+        tgt.y = player.pos.y + 0.3;
+        vel = tgt.clone().sub(from).divideScalar(flight); vel.y += 0.5 * g * flight;
+        ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
+        ring.position.set(tgt.x, G.world.groundAt(tgt.x, tgt.z, tgt.y + 0.3) + 0.08, tgt.z);
+        scene.add(ring);
+      } else {
+        g = 1.5;
+        const speed = 24 + game.wave * 1.2;
+        const t = from.distanceTo(crotch) / speed;
+        const aim = crotch.clone().addScaledVector(player.vel, t * 0.6);
+        aim.x += (Math.random() - 0.5) * 1.2; aim.z += (Math.random() - 0.5) * 1.2;
+        aim.y += 0.5 * g * t * t;
+        vel = aim.sub(from).normalize().multiplyScalar(speed * (1 - i * 0.08));
+        if (i) { vel.x += (Math.random() - 0.5) * 1.5; vel.z += (Math.random() - 0.5) * 1.5; }
+      }
       const m = new THREE.Mesh(orbGeo, orbMat); m.position.copy(from); m.userData.part = 'orb';
-      const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xff9922, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-      g.scale.setScalar(1.3); m.add(g);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xff9922, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      gl.scale.setScalar(up ? 2 : 1.3); m.add(gl);
       scene.add(m);
-      const orb = { m, vel: dir.multiplyScalar(speed * (1 - i * 0.08)), life: 6 };
+      const orb = { m, vel, g, ring, life: 7, lob: up };
       m.userData.orb = orb;
       game.orbs.push(orb);
     }
@@ -296,17 +385,19 @@
       const o = game.orbs[i];
       o.life -= dt;
       o.m.position.addScaledVector(o.vel, dt);
-      o.vel.y -= 1.5 * dt;
+      o.vel.y -= o.g * dt;
+      if (o.ring) o.ring.material.opacity = 0.5 + Math.sin(game.time * 14) * 0.35;
       let kill = o.life <= 0 || o.dead;
-      if (!kill && o.m.position.distanceTo(crotch) < 0.55) {
+      if (!kill && o.m.position.distanceTo(crotch) < (o.lob ? 0.8 : 0.55)) {
         kill = true;
-        game.playerHit('Медведь попал по вашим шарам!');
+        game.playerHit('Медведь попал по вашим шарам!', o.from);
       } else if (!kill && orbBlocked(o.m.position)) {
         kill = true;
-        burst(o.m.position, 0xff9922, 10, 4, 0.5, 0.5, true, 2);
-        if (o.m.position.distanceTo(player.pos) < 25) A.thud(panOf(o.m.position), 0.2);
+        burst(o.m.position, 0xff9922, o.lob ? 22 : 10, o.lob ? 6 : 4, 0.6, 0.6, true, 2);
+        if (o.m.position.distanceTo(player.pos) < 30) A.thud(panOf(o.m.position), o.lob ? 0.5 : 0.2);
+        if (o.lob && o.m.position.distanceTo(crotch) < 1.7) game.playerHit('Шар взорвался рядом с вашими шарами!');
       }
-      if (kill) { scene.remove(o.m); game.orbs.splice(i, 1); }
+      if (kill) { scene.remove(o.m); if (o.ring) { scene.remove(o.ring); o.ring.material.dispose(); } game.orbs.splice(i, 1); }
     }
     // ваши шаровые снаряды
     for (let i = game.myOrbs.length - 1; i >= 0; i--) {
@@ -341,6 +432,7 @@
     player.balls[i] = false;
     player.invuln = 1.3;
     A.ouch();
+    { const nb = nearestBear(); if (nb) setTimeout(() => bearSay(nb, 'laugh', true), 500); }
     toast(msg, true);
     const d = $('damage'); d.classList.add('show'); setTimeout(() => d.classList.remove('show'), 80);
     shake = 0.5;
@@ -380,6 +472,7 @@
     if (player.reloadT > 0 || player.boltT > 0) return;
     if (player.mag <= 0) { A.empty(); if (player.reserve > 0) reload(); else hint('Нет патронов. Шары — ваше оружие (Q)', 2.5); return; }
     player.mag--; game.shots++;
+    provoke();
     A.shot();
     const origin = camera.getWorldPosition(new V3());
     const dir = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -510,6 +603,7 @@
     if (!n) return;
     player.ballShotCd = BALL_SHOT_CD;
     A.zap();
+    provoke();
     const from = myBalls.getWorldPosition(new V3());
     const dir = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
     const aimHit = castWorld(camera.getWorldPosition(new V3()), dir, 200);
@@ -642,14 +736,16 @@
   function show(id, on) { $(id).classList.toggle('hidden', !on); }
   function start() {
     A.init();
+    A.unlockSpeech();
     // очистка
     for (const b of game.bears) b.dispose();
-    for (const o of game.orbs) scene.remove(o.m);
+    for (const o of game.orbs) { scene.remove(o.m); if (o.ring) scene.remove(o.ring); }
     for (const o of game.myOrbs) scene.remove(o.m);
     for (const b of game.bullets) scene.remove(b.tr);
-    Object.assign(game, { wave: 0, score: 0, bears: [], bullets: [], orbs: [], myOrbs: [], waveBreak: 0, clearPending: 0, kills: 0, ballHits: 0, shots: 0, longest: 0, time: 0, combo: 0, comboT: 0 });
-    Object.assign(player, { yaw: 0, pitch: -0.05, balls: [true, true], mag: MAG, reserve: 25, boltT: 0, reloadT: 0, scoped: false, scopeK: 0, zoomI: 1, ballShotCd: 0, invuln: 0 });
-    player.pos.set(0, 1.6, 50); player.vel.set(0, 0, 0);
+    Object.assign(game, { wave: 0, score: 0, bears: [], bullets: [], orbs: [], myOrbs: [], waveBreak: 0, clearPending: 0, queue: [], spawnT: 0, provoked: false, kills: 0, ballHits: 0, shots: 0, longest: 0, time: 0, combo: 0, comboT: 0 });
+    for (const k in markerEls) { markerEls[k].remove(); delete markerEls[k]; }
+    Object.assign(player, { yaw: 0, pitch: -0.18, balls: [true, true], mag: MAG, reserve: 25, boltT: 0, reloadT: 0, scoped: false, scopeK: 0, zoomI: 1, ballShotCd: 0, invuln: 0 });
+    player.pos.set(0, 8, 47); player.vel.set(0, 0, 0);
     refreshMyBalls();
     show('menu', false); show('over', false); show('pause', false);
     show('hud', true); show('touch', isTouch);
@@ -687,6 +783,7 @@
   $('sens').value = sens;
   $('sens').addEventListener('input', (e) => { sens = parseFloat(e.target.value); try { localStorage.setItem('pb_sens', sens); } catch (er) {} });
   $('vol').addEventListener('input', (e) => A.setVolume(parseFloat(e.target.value)));
+  $('tts').addEventListener('change', (e) => { A.tts = e.target.checked; if (!A.tts && window.speechSynthesis) speechSynthesis.cancel(); });
   if (best) $('best').textContent = 'Рекорд: ' + best;
 
   // ---------- игрок: движение ----------
@@ -719,6 +816,55 @@
     return hv;
   }
 
+  // ---------- метки медведей на экране ----------
+  const markerEls = {};
+  const mv = new V3();
+  function updateMarkers() {
+    const W = window.innerWidth, H = window.innerHeight, layer = $('markers');
+    const seen = {};
+    const scoped = player.scopeK > 0.85;
+    for (const b of game.bears) {
+      if (b.dead && !(b.said && b.said.until > performance.now())) continue;
+      seen[b.id] = 1;
+      let el = markerEls[b.id];
+      if (!el) {
+        el = document.createElement('div'); el.className = 'mk';
+        el.innerHTML = '<div class="say"></div><div class="tri"></div><div class="dist"></div>';
+        layer.appendChild(el); markerEls[b.id] = el;
+      }
+      mv.set(b.pos.x, b.pos.y + 2.9 * b.scale, b.pos.z).project(camera);
+      const behind = mv.z > 1;
+      let x = mv.x, y = mv.y;
+      const on = !behind && Math.abs(x) < 0.95 && Math.abs(y) < 0.92;
+      const d = Math.round(b.distToPlayer || 0);
+      const sayEl = el.children[0], distEl = el.children[2];
+      const said = b.said && b.said.until > performance.now() ? b.said.text : '';
+      if (sayEl.textContent !== said) sayEl.textContent = said;
+      sayEl.style.display = said ? '' : 'none';
+      if (on) {
+        el.classList.remove('edge');
+        el.style.transform = 'translate(' + ((x + 1) / 2 * W) + 'px,' + ((1 - y) / 2 * H) + 'px)';
+        el.children[1].style.transform = '';
+        distEl.textContent = d > 18 && !scoped ? d + ' м' : '';
+        el.style.opacity = scoped ? 0.55 : 1;
+      } else {
+        if (behind) { x = -x; y = -y; if (Math.abs(x) < 0.01 && Math.abs(y) < 0.01) y = -1; }
+        const k = 1 / Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8);
+        x *= k; y *= k;
+        el.classList.add('edge');
+        el.style.transform = 'translate(' + ((x + 1) / 2 * W) + 'px,' + ((1 - y) / 2 * H) + 'px)';
+        const ang = Math.atan2(-y, x) * 180 / Math.PI;
+        el.children[1].style.transform = 'rotate(' + (ang - 90) + 'deg)';
+        distEl.textContent = d + ' м';
+        el.style.opacity = 1;
+      }
+      el.classList.toggle('near', d < 15);
+      el.style.display = b.dead ? 'none' : '';
+      if (b.dead && said) { el.style.display = ''; el.children[1].style.display = 'none'; }
+    }
+    for (const k in markerEls) if (!seen[k]) { markerEls[k].remove(); delete markerEls[k]; }
+  }
+
   // ---------- главный цикл ----------
   let lastT = performance.now(), rangeT = 0, swayT = 0;
   const fwd = new V3();
@@ -741,11 +887,12 @@
       }
       if (mouseDown && !isTouch && player.mag > 0 && false) fire();
 
+      updateSpawns(dt);
       for (const b of game.bears) b.update(dt, game);
       for (let i = game.bears.length - 1; i >= 0; i--) if (game.bears[i].remove) { game.bears[i].dispose(); game.bears.splice(i, 1); }
       updateBullets(dt);
       updateOrbs(dt);
-      if (game.state === 'play' && game.waveBreak <= 0 && !game.clearPending && game.bears.every((b) => b.dead)) {
+      if (game.state === 'play' && game.waveBreak <= 0 && !game.clearPending && (!game.queue || !game.queue.length) && game.bears.every((b) => b.dead)) {
         game.clearPending = 1.2;
       }
       if (game.clearPending) { game.clearPending -= dt; if (game.clearPending <= 0) { game.clearPending = 0; if (game.state === 'play') waveCleared(); } }
@@ -808,6 +955,7 @@
         }
       }
       updateParticles(dt);
+      updateMarkers();
 
       hintTimer -= dt; if (hintTimer <= 0) $('hint').classList.remove('show');
       toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('show');
@@ -815,8 +963,8 @@
     } else if (game.state === 'menu') {
       // медленный облёт двора на фоне меню
       const t = now / 1000 * 0.05;
-      camera.position.set(Math.sin(t) * 30, 6, 40 + Math.cos(t) * 10);
-      camera.lookAt(0, 2, -5);
+      camera.position.set(Math.sin(t) * 40, 16, 48 + Math.cos(t) * 40);
+      camera.lookAt(0, 5, 40);
       camera.fov = 60; camera.updateProjectionMatrix();
       vm.visible = false;
     }
@@ -827,15 +975,15 @@
   }
 
   // предпросмотр медведя в меню
-  const menuBear = new G.Bear(scene, T, new V3(5, 0, 7), { scale: 1.15 });
-  menuBear.yaw = 0.5; menuBear.root.rotation.y = 0.5;
+  const menuBear = new G.Bear(scene, T, new V3(0, 0, 78), { scale: 1.3 });
+  menuBear.yaw = 0; menuBear.root.rotation.y = 0;
   let menuBearT = 0;
   (function menuAnim() {
     if (game.state === 'menu') { menuBearT += 0.016; menuBear.phase = menuBearT; menuBear.animate(0.016, 0, (Math.sin(menuBearT) + 1) / 2, 0, 0, 0, 0); requestAnimationFrame(menuAnim); }
     else menuBear.dispose();
   })();
 
-  G.debug = { fire, ballShot, reload, setScope, start };
+  G.debug = { fire, ballShot, reload, setScope, start, sim(sec) { const dt = 1 / 30; for (let t = 0; t < sec; t += dt) { game.time += dt; updateSpawns(dt); for (const b of game.bears) b.update(dt, game); updateOrbs(dt); } } };
   $('loading').remove();
   requestAnimationFrame(frame);
 })();

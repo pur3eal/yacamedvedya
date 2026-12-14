@@ -54,14 +54,17 @@
       this.balls = [true, true];
       this.state = 'wander';
       this.stateT = 0;
-      this.alert = false;
+      this.alert = !!opts.alert;
+      this.sayCd = 2 + Math.random() * 5;
+      this.stepT = 0;
+      this.climbSaid = false;
       this.yaw = Math.random() * Math.PI * 2;
       this.vel = new V3();
       this.pos = pos.clone();
       this.target = new V3();
       this.phase = Math.random() * 10;
       this.fireCd = 2 + Math.random() * this.fireInterval;
-      this.coverCd = 3 + Math.random() * 5;
+      this.coverCd = 6 + Math.random() * 8;
       this.charge = 0;
       this.enraged = 0;
       this.dead = false;
@@ -179,15 +182,29 @@
       if (this.ballCount === 0) { this.die(); return true; }
       this.setState('hurt');
       this.enraged = 1;
+      game.bearSay(this, 'hurt', true);
       return true;
     }
 
     die() {
       this.dead = true;
+      G.game.bearSay(this, 'dead', true);
       this.setState('dead');
     }
 
     setState(s) { this.state = s; this.stateT = 0; }
+
+    // Куда идти: если игрок на крепости — обходим стены к лестнице и лезем вверх
+    navGoal(pp) {
+      const F = G.world.fort, p = this.pos;
+      if (!F || pp.y < 4 || p.y > pp.y - 1.5) return { x: pp.x, z: pp.z, direct: true };
+      const sx = p.x >= F.x ? 1 : -1;
+      const onStairs = p.x > F.stairX0 - 0.4 && p.x < F.stairX1 + 0.4 && p.z > F.stairZTop - 1 && p.z < F.stairZBottom + 4;
+      if (onStairs) return { x: F.x, z: F.z, climb: true };
+      if (p.z < F.z - 7.5 && Math.abs(p.x - F.x) < 9) return { x: F.x + sx * 10, z: F.z - 9 };
+      if (Math.abs(p.x - F.x) >= 7.5 && p.z < F.stairZTop + 4) return { x: F.x + sx * 9, z: F.stairZTop + 7 };
+      return { x: F.x, z: F.stairZBottom + 3 };
+    }
 
     update(dt, game) {
       const p = game.player;
@@ -204,7 +221,7 @@
       if (!this.dead) {
         this.fireCd -= dt; this.coverCd -= dt;
         // заметил игрока?
-        if (!this.alert && dist < 70) {
+        if (!this.alert && game.provoked && dist < 90) {
           const eye = tmp.set(this.pos.x, this.pos.y + 2, this.pos.z);
           if (dist < 25 || G.world.lineClear(eye, tmp2.set(pp.x, pp.y + 1.5, pp.z))) { this.alert = true; game.onBearNotice(this); }
         }
@@ -219,19 +236,30 @@
           }
           wantYaw = Math.atan2(this.target.x - this.pos.x, this.target.z - this.pos.z);
           move = spd * 0.35;
-          if (this.alert) this.setState('stalk');
+          if (!game.provoked) {
+            // спокойный медведь: бродит по двору, бормочет себе под нос
+            if (Math.hypot(this.target.x - G.world.fort.x, this.target.z - G.world.fort.z) < 14) this.target.x += 20;
+            this.sayCd -= dt;
+            if (this.sayCd <= 0) { this.sayCd = 8 + Math.random() * 10; game.bearSay(this, 'calm'); }
+          }
+          if (this.alert && game.provoked) this.setState('stalk');
           break;
         }
         case 'stalk': {
-          // зигзаг к игроку
-          const zig = Math.sin(this.phase * 0.9 + this.id) * 0.6;
-          wantYaw = toYaw + zig + this.detour;
-          const range = this.opts.range || 28;
-          move = dist > range ? spd : dist > 6 ? spd * 0.55 : spd;
-          const see = G.world.lineClear(tmp.set(this.pos.x, this.pos.y + 1, this.pos.z), tmp2.set(pp.x, pp.y + 1, pp.z));
-          if (this.fireCd <= 0 && dist < 55 && dist > 5 && see) this.setState('charge');
+          // идём на игрока (или к лестнице крепости), с зигзагом на открытой местности
+          const goal = this.navGoal(pp);
+          const gYaw = Math.atan2(goal.x - this.pos.x, goal.z - this.pos.z);
+          const zig = goal.direct && dist > 12 ? Math.sin(this.phase * 0.9 + this.id) * 0.5 : 0;
+          wantYaw = gYaw + zig + this.detour;
+          move = spd;
+          if (goal.climb && !this.climbSaid) { this.climbSaid = true; game.bearSay(this, 'climb'); }
+          const up = pp.y - this.pos.y > 4;
+          const see = up || G.world.lineClear(tmp.set(this.pos.x, this.pos.y + 1, this.pos.z), tmp2.set(pp.x, pp.y + 1, pp.z));
+          this.sayCd -= dt;
+          if (this.sayCd <= 0) { this.sayCd = 7 + Math.random() * 9; game.bearSay(this, 'taunt'); }
+          if (this.fireCd <= 0 && dist < 60 && dist > 4 && see && !goal.climb) this.setState('charge');
           else if (this.coverCd <= 0 && dist > 12) this.setState('cover');
-          else if (dist < 2.6 + this.scale * 0.4) this.setState('swipe');
+          else if (dist < 2.6 + this.scale * 0.4 && Math.abs(pp.y - this.pos.y) < 1.5) this.setState('swipe');
           break;
         }
         case 'cover': {
@@ -264,6 +292,7 @@
           swipe = Math.sin(Math.min(1, this.stateT / 0.55) * Math.PI);
           if (this.stateT > 0.3 && !this.swiped) {
             this.swiped = true;
+            if (Math.random() < 0.5) game.bearSay(this, 'swipe');
             if (dist < 3.2 + this.scale * 0.4 && Math.abs(pp.y - this.pos.y) < 1.6) game.playerHit('Медведь дал лапой по шарам!', this);
             else G.audio.whoosh();
           }
@@ -308,6 +337,9 @@
         const ox = this.pos.x - o.pos.x, oz = this.pos.z - o.pos.z, d = Math.hypot(ox, oz), m = 1.2 * (this.scale + o.scale) / 2;
         if (d < m && d > 0.01) { this.pos.x += (ox / d) * (m - d) * 0.5; this.pos.z += (oz / d) * (m - d) * 0.5; }
       }
+      // не залезать в игрока
+      { const ox = this.pos.x - pp.x, oz = this.pos.z - pp.z, d = Math.hypot(ox, oz), m = 0.9 + 0.5 * this.scale;
+        if (d < m && Math.abs(pp.y - this.pos.y) < 1.5) { if (d < 0.01) { this.pos.x += m; } else { this.pos.x = pp.x + (ox / d) * m; this.pos.z = pp.z + (oz / d) * m; } } }
       const feet = this.pos.y;
       G.world.collide(this.pos, 0.55 * this.scale, feet, 0.5);
       const gy = G.world.groundAt(this.pos.x, this.pos.z, feet + 0.1, 0.5);
@@ -322,6 +354,7 @@
         this.lastPos.copy(this.pos); this.stuckT = 0;
       }
 
+      if (move > 0.5) { this.stepT -= dt * move; if (this.stepT <= 0) { this.stepT = 1.6 * this.scale; game.bearStep(this); } }
       this.root.position.copy(this.pos);
       this.root.rotation.y = this.yaw;
       this.animate(dt, move / Math.max(1, this.speed), cover, charge, swipe, 0, hurt);
