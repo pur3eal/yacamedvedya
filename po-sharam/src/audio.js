@@ -177,13 +177,14 @@
   };
 
   // «Медвежья речь»: рычащие слоги в ритме фразы (звучит всегда, даже без синтеза речи)
-  A.growlTalk = function (text, pan, vol, pitch) {
+  A.growlTalk = function (text, pan, vol, pitch, tail) {
     if (!A.ctx) return;
     const syl = Math.max(2, Math.min(9, (text.match(/[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/g) || []).length));
     let t = A.ctx.currentTime + 0.02;
     const base = 70 * (pitch || 1);
     for (let i = 0; i < syl; i++) {
-      const d = 0.11 + Math.random() * 0.08;
+      const last = i === syl - 1;
+      const d = last && tail ? tail : 0.11 + Math.random() * 0.08;
       const o = A.ctx.createOscillator(); o.type = 'sawtooth';
       const f0 = base * (0.9 + Math.random() * 0.5) * (i === syl - 1 ? 1.25 : 1);
       o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (0.8 + Math.random() * 0.4), t + d);
@@ -209,17 +210,18 @@
     if (!window.speechSynthesis) return;
     try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
   };
-  A.speak = function (text, vol, pitch, force) {
+  A.speak = function (text, vol, pitch, force, rate) {
     if (!A.tts || !window.speechSynthesis || !ruVoice) return false;
     const now = performance.now();
-    if (!force && now < speakingUntil) return false;
+    // не перебиваем: фраза встаёт в очередь, если там не больше одной
+    if (!force && now < speakingUntil && speechSynthesis.pending) return false;
     try {
       if (force) speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.voice = ruVoice; u.lang = ruVoice.lang;
-      u.pitch = pitch; u.rate = 0.95; u.volume = Math.max(0.05, Math.min(1, vol)) * A.volume;
+      u.pitch = pitch; u.rate = rate || 0.95; u.volume = Math.max(0.05, Math.min(1, vol)) * A.volume;
       speechSynthesis.speak(u);
-      speakingUntil = now + 600 + text.length * 70;
+      speakingUntil = Math.max(speakingUntil, now) + 600 + text.length * 70 / (rate || 1);
       return true;
     } catch (e) { return false; }
   };

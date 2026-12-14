@@ -242,7 +242,7 @@
     if (n === 1) {
       setTimeout(() => game.state === 'play' && hint('Уязвимы только светящиеся шары', 4), 600);
       setTimeout(() => game.state === 'play' && hint(isTouch ? 'Кнопка «Прицел» — снайперский прицел' : 'ПКМ — прицел, колесо — кратность', 4), 5200);
-      setTimeout(() => game.state === 'play' && hint('Медведи пока спокойны. Выстрелите — и начнётся штурм', 4), 9800);
+      setTimeout(() => game.state === 'play' && !game.provoked && hint('Медведи пока спокойны. Выстрелите — и начнётся штурм', 4), 9800);
     }
     if (n === 2) hint('Красный круг — туда летит шар медведя. Отойдите!', 4);
     updateHUD();
@@ -268,35 +268,58 @@
   }
 
   // ---------- голоса медведей ----------
+  // текст в облачке | текст для озвучки (знак \u0301 — ударение)
+  const AIDA = 'Айдаааа!';
+  const SPEAK = {
+    'Айдаааа!': 'айда\u0301-а-а-а!',
+    'Танцуй, пантера!': 'Танцу\u0301й, панте\u0301ра!',
+    'Галда!': 'Галда\u0301!',
+    'Коч, братан!': 'Коч, брата\u0301н!',
+  };
   const PHRASES = {
-    calm: ['Тихо тут...', 'Где-то тут был мёд...', 'Хм, крепость какая-то...', 'Погуляю пока...', 'Эх, хорошо в лесу...'],
-    angry: ['Он стреляет! В атаку!', 'Кто стрелял?! Взять его!', 'Ах так?! Медведи, на штурм!'],
-    notice: ['Вон он, на крепости!', 'Чую шары!', 'Отдай шары!', 'Попался!', 'Медведи, сюда!'],
-    taunt: ['Отдай шары!', 'Где твои шары?', 'Я иду за тобой!', 'Шары на базу!', 'Медведи, в атаку!', 'Спускайся, трус!', 'Я тебя чую!', 'Сейчас как дам!', 'Наши шары крепче!', 'Окружай его!'],
-    climb: ['Лезу наверх!', 'Он там, по лестнице!', 'Сейчас поднимусь!'],
-    fire: ['Получай!', 'Лови шар!', 'Огонь шарами!', 'На!'],
-    swipe: ['На, лапой!', 'Попался!', 'Ага!'],
-    hurt: ['Ай, мои шары!', 'Ой-ой-ой!', 'За что?!', 'Больно же!', 'Ты что творишь?!'],
-    dead: ['Мои шары-ы...', 'Я ещё вернусь...', 'Мама...', 'Нечестно...'],
-    laugh: ['Ха-ха! Попал!', 'Минус шар!', 'Ха! Без шара!'],
+    // «Айда» — протяжный крик с ударением на последнее «а», когда бегут на игрока
+    angry: [AIDA], notice: [AIDA], taunt: [AIDA], climb: [AIDA],
+    // предсмертный — очень-очень долгий
+    dead: ['Коч, братаааааааааааааааааан...'],
+    // звучат сами по себе: много «Танцуй, пантера» и «Галда», «Коч, братан» — редко
+    random: ['Танцуй, пантера!', 'Танцуй, пантера!', 'Танцуй, пантера!', 'Танцуй, пантера!', 'Галда!', 'Галда!', 'Галда!', 'Галда!', 'Кабил Джон!', 'Кабил Джон!', 'Коч, братан!'],
+    calm: [], fire: [], swipe: [], hurt: [], laugh: [],
   };
   let sayGlobal = 0;
   function bearSay(b, kind, force) {
     if (!b || game.state === 'menu') return;
     const now = performance.now();
     if (!force && now < sayGlobal) return;
-    const list = PHRASES[kind]; if (!list) return;
+    const list = PHRASES[kind]; if (!list || !list.length) return;
     const text = list[(Math.random() * list.length) | 0];
     const d = b.pos.distanceTo(player.pos);
     if (d > 110) return;
-    sayGlobal = now + 1400 + Math.random() * 800;
+    sayGlobal = now + (kind === 'random' ? 700 : 1400 + Math.random() * 800);
     b.said = { text, until: now + 2600 };
-    const vol = Math.max(0.12, Math.min(1, 22 / (d + 6)));
+    // кричат: громче обычного, предсмертный крик — протяжный
+    const vol = Math.max(0.3, Math.min(1, 34 / (d + 6)));
     const pitch = b.big ? 0.55 : 0.85 + Math.random() * 0.3;
-    A.growlTalk(text, panOf(b.pos), vol * 0.45, pitch);
-    A.speak(text, vol, b.big ? 0.01 : 0.15 + Math.random() * 0.25, force);
+    const dying = kind === 'dead';
+    const aida = text === AIDA;
+    const shout = dying || aida;
+    const ambient = kind === 'random';
+    b.said.until = now + (dying ? 7000 : aida ? 3000 : 2600);
+    if (dying) sayGlobal = now + 5000;
+    A.growlTalk(text, panOf(b.pos), vol * (shout ? 0.75 : 0.45), pitch, dying ? 5 : aida ? 1.2 : 0);
+    const sp = SPEAK[text] || text;
+    // случайные фразы — громко и чётко, чтобы их было слышно издалека
+    A.speak(sp, ambient ? 1 : Math.min(1, vol * 1.4), b.big ? 0.01 : 0.2 + Math.random() * 0.3, force, dying ? 0.4 : aida ? 0.8 : ambient ? 0.9 : 1.05);
   }
   game.bearSay = bearSay;
+  // случайные фразы сами по себе, без повода
+  let ambT = 4;
+  function ambientTalk(dt) {
+    ambT -= dt;
+    if (ambT > 0) return;
+    ambT = 1.5 + Math.random() * 2;
+    const near = game.bears.filter((b) => !b.dead && b.pos.distanceTo(player.pos) < 90);
+    if (near.length) bearSay(near[(Math.random() * near.length) | 0], 'random');
+  }
   game.bearStep = function (b) {
     const d = b.pos.distanceTo(player.pos);
     if (d < 35) A.thud(panOf(b.pos), Math.min(0.35, 4 / (d + 4)) * (b.big ? 1.5 : 1));
@@ -336,7 +359,6 @@
     const crotch = new V3(player.pos.x, player.pos.y + 0.88, player.pos.z);
     const up = player.pos.y - b.pos.y > 3;
     const shots = b.ballCount;
-    if (Math.random() < 0.35) bearSay(b, 'fire');
     for (let i = 0; i < shots; i++) {
       let vel, g, ring = null;
       if (up) {
@@ -432,7 +454,6 @@
     player.balls[i] = false;
     player.invuln = 1.3;
     A.ouch();
-    { const nb = nearestBear(); if (nb) setTimeout(() => bearSay(nb, 'laugh', true), 500); }
     toast(msg, true);
     const d = $('damage'); d.classList.add('show'); setTimeout(() => d.classList.remove('show'), 80);
     shake = 0.5;
@@ -888,6 +909,7 @@
       if (mouseDown && !isTouch && player.mag > 0 && false) fire();
 
       updateSpawns(dt);
+      ambientTalk(dt);
       for (const b of game.bears) b.update(dt, game);
       for (let i = game.bears.length - 1; i >= 0; i--) if (game.bears[i].remove) { game.bears[i].dispose(); game.bears.splice(i, 1); }
       updateBullets(dt);

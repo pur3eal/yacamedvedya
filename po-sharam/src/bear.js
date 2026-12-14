@@ -256,8 +256,8 @@
           const up = pp.y - this.pos.y > 4;
           const see = up || G.world.lineClear(tmp.set(this.pos.x, this.pos.y + 1, this.pos.z), tmp2.set(pp.x, pp.y + 1, pp.z));
           this.sayCd -= dt;
-          if (this.sayCd <= 0) { this.sayCd = 7 + Math.random() * 9; game.bearSay(this, 'taunt'); }
-          if (this.fireCd <= 0 && dist < 60 && dist > 4 && see && !goal.climb) this.setState('charge');
+          if (this.sayCd <= 0) { this.sayCd = 6 + Math.random() * 8; game.bearSay(this, 'taunt'); }
+          if (this.fireCd <= 0 && dist < 60 && dist > 4 && see && !goal.climb) { this.setState('charge'); if (Math.random() < 0.7) game.bearSay(this, 'fire'); }
           else if (this.coverCd <= 0 && dist > 12) this.setState('cover');
           else if (dist < 2.6 + this.scale * 0.4 && Math.abs(pp.y - this.pos.y) < 1.5) this.setState('swipe');
           break;
